@@ -73,6 +73,12 @@ public class OopEngine implements ChessEngine {
     }
 
     @Override
+    public boolean isInCheck() {
+        var king = board.getCurrentKing();
+        return king.isCheck(king.getRow(), king.getCol(), board.getBoard());
+    }
+
+    @Override
     public String getEngineType() {
         return "OOP_ENGINE";
     }

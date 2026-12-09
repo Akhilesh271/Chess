@@ -53,6 +53,32 @@ public class ChessController {
         return gameplay.getEngine().getFen();
     }
 
+    // One response keeps board, turn, legal moves and status in sync for the UI.
+    @GetMapping("/state")
+    public Map<String, Object> getState() {
+        gameplay.game();
+        var engine = gameplay.getEngine();
+        var legal = new java.util.HashMap<String, java.util.List<String>>();
+        engine.getLegalMoves().forEach((from, destinations) -> legal.put(square(from),
+                destinations.stream().map(this::square).sorted().toList()));
+        return Map.of("pieces", engine.getPieceMap(), "legalMoves", legal,
+                "turn", engine.getFen().split(" ")[1].equals("w") ? "white" : "black",
+                "status", gameplay.getStatus().name(), "inCheck", engine.isInCheck(),
+                "history", gameplay.getHistory());
+    }
+
+    @GetMapping("/analysis")
+    public ResponseEntity<?> getAnalysis() {
+        if (gameplay.getBoard() != null) {
+            return ResponseEntity.status(409).body("Analysis requires the bitboard engine.");
+        }
+        return ResponseEntity.ok(bitboardAI.searchPosition(bitBoardModel).analysis());
+    }
+
+    private String square(Pair pair) {
+        return "" + (char) ('a' + pair.getY()) + (pair.getX() + 1);
+    }
+
     // --- 2. MOVE EXECUTION ---
 
     @PostMapping("/move")
@@ -101,18 +127,28 @@ public class ChessController {
 
     // --- 3. AI LOGIC ---
 
-    @GetMapping("/aiMove")
-    public ResponseEntity<?> makeAiMove() {
+    @RequestMapping(value = "/aiMove", method = {RequestMethod.GET, RequestMethod.POST})
+    public ResponseEntity<?> makeAiMove(@RequestParam(defaultValue = "false") boolean includeAnalysis) {
         // Ensure game state is current
         gameplay.game();
 
+        if (gameplay.getStatus() != Gameplay.GameStatus.ONGOING) {
+            return ResponseEntity.ok("Game over. Status: " + gameplay.getStatus());
+        }
+        BitboardAI.Analysis analysis = null;
         AiMove aiMove = null;
         Board legacyBoard = gameplay.getBoard(); // Will be null if using BitboardEngine
 
         if (legacyBoard == null) {
             // --- CASE A: BITBOARD ENGINE ---
             System.out.println("AI: Using High-Performance Bitboard AI");
-            aiMove = bitboardAI.findBestMove(bitBoardModel);
+            if (includeAnalysis) {
+                var search = bitboardAI.searchPosition(bitBoardModel);
+                aiMove = search.bestMove();
+                analysis = search.analysis();
+            } else {
+                aiMove = bitboardAI.findBestMove(bitBoardModel);
+            }
         } else {
             // --- CASE B: OOP ENGINE ---
             System.out.println("AI: Using Legacy OOP AI");
@@ -133,6 +169,9 @@ public class ChessController {
         boolean moved = gameplay.makeMove(aiMove.getFrom(), aiMove.getTo(), "q");
 
         if (moved) {
+            if (analysis != null) {
+                return ResponseEntity.ok(Map.of("pieces", gameplay.getEngine().getPieceMap(), "analysis", analysis));
+            }
             return ResponseEntity.ok(gameplay.getEngine().getPieceMap());
         } else {
             return ResponseEntity.internalServerError().body("AI calculated an invalid move.");

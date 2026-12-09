@@ -2,6 +2,7 @@ package com.akhilesh.chessapp.service;
 
 import com.akhilesh.chessapp.model.Board;
 import com.akhilesh.chessapp.model.Pair;
+import com.akhilesh.chessapp.model.SanNotation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -14,6 +15,13 @@ public class Gameplay {
         STALEMATE
     }
 
+    public record PlayedMove(String colour, String san, String from, String to) {}
+    private final java.util.List<PlayedMove> history = new java.util.ArrayList<>();
+
+    public java.util.List<PlayedMove> getHistory() {
+        return java.util.List.copyOf(history);
+    }
+
     private final ChessEngine engine;
     private GameStatus status = GameStatus.ONGOING;
 
@@ -24,12 +32,22 @@ public class Gameplay {
 
     public void startNewGame() {
         engine.resetBoard();
+        history.clear();
         this.status = GameStatus.ONGOING;
     }
 
     public boolean makeMove(Pair from, Pair to, String promotion) {
+        if (status != GameStatus.ONGOING) return false;
+        var legal = engine.getLegalMoves();
+        if (from == null || to == null || !legal.containsKey(from) || !legal.get(from).contains(to)) return false;
+        String colour = engine.getFen().split(" ")[1].equals("w") ? "white" : "black";
+        String san = SanNotation.prefix(engine.getPieceMap(), legal, from, to, promotion);
         boolean moved = engine.makeMove(from, to, promotion);
-        updateGameStatus(); // Check for checkmate after move
+        updateGameStatus();
+        if (moved) {
+            san += SanNotation.suffix(engine.isInCheck(), status != GameStatus.ONGOING);
+            history.add(new PlayedMove(colour, san, SanNotation.square(from), SanNotation.square(to)));
+        }
         return moved;
     }
 
@@ -50,7 +68,6 @@ public class Gameplay {
             return oopEngine.getBoard();
         }
         // If we are using Bitboards, the legacy AI won't work yet.
-        System.err.println("WARNING: AI requested Board object but BitboardEngine is active.");
         return null;
     }
 
@@ -63,9 +80,7 @@ public class Gameplay {
     private void updateGameStatus() {
         var legalMoves = engine.getLegalMoves();
         if (legalMoves.isEmpty()) {
-            // If no legal moves, it's either Mate or Stalemate
-            // (Simplification: We assume Checkmate for now, or you can ask Engine if in check)
-            this.status = GameStatus.CHECKMATE;
+            this.status = engine.isInCheck() ? GameStatus.CHECKMATE : GameStatus.STALEMATE;
         } else {
             this.status = GameStatus.ONGOING;
         }

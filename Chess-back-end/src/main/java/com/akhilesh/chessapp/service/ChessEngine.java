@@ -23,6 +23,8 @@ public interface ChessEngine {
     // Returns the board visual map (for your current API compatibility)
     Map<String, String> getPieceMap();
 
+    boolean isInCheck();
+
     // To identify which engine is running
     String getEngineType();
 }

@@ -138,6 +138,12 @@ public class BitBoard {
         return moves;
     }
 
+    public boolean isKingInCheck(int color) {
+        updateOccupancies();
+        long king = bitboards[index(color, ChessConstants.KING)];
+        return king != 0 && isSquareAttacked(Long.numberOfTrailingZeros(king), 1 - color);
+    }
+
     // --- SAFETY CHECK (CRITICAL FOR BUG FIXING) ---
 
     public boolean isSquareAttacked(int square, int attackerColor) {

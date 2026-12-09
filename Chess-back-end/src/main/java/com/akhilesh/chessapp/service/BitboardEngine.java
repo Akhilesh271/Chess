@@ -28,6 +28,9 @@ public class BitboardEngine implements ChessEngine {
 
     @Override
     public boolean makeMove(Pair from, Pair to, String promotion) {
+        if (from == null || to == null || from.getX() < 0 || from.getX() > 7
+                || from.getY() < 0 || from.getY() > 7 || to.getX() < 0 || to.getX() > 7
+                || to.getY() < 0 || to.getY() > 7) return false;
         int fromIdx = from.getX() * 8 + from.getY();
         int toIdx = to.getX() * 8 + to.getY();
         int move = (fromIdx << 6) | toIdx;
@@ -95,6 +98,11 @@ public class BitboardEngine implements ChessEngine {
         // We can leverage the FEN we already wrote!
         // Or we can add a helper to BitBoard. Let's do the BitBoard helper approach (Step 3).
         return bitBoard.toPieceMap();
+    }
+
+    @Override
+    public boolean isInCheck() {
+        return bitBoard.isKingInCheck(bitBoard.turn);
     }
 
     @Override
